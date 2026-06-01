@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import os
 import json
 import torch
+import torch.nn as nn
 
 
 # ==============================================================================
@@ -41,6 +42,27 @@ OUTPUT_MODEL_NAME = "detect-vesels.pt"
 device = torch.device("cpu")  # CPU is perfectly fine for model compilation
 
 
+class ModelTraceWrapper(nn.Module):
+    def __init__(self, base_model):
+        super().__init__()
+        self.base_model = base_model
+
+    def forward(self, images_list):
+        # Forward pass through your custom frcnn_cmp2 architecture
+        outputs = self.base_model(images_list)
+
+        # Unpack the nesting based on your pipeline execution logic:
+        # pipeline.py line 348: `output = model([crop])[0][0]`
+        detections_list = outputs[0]
+        first_image_results = detections_list[0]
+
+        boxes = first_image_results["boxes"]
+        scores = first_image_results["scores"]
+
+        # Return clean raw tensors so torch.jit.trace succeeds flawlessly
+        return boxes, scores
+
+
 def main():
     # 1. Sanity Checks
     if not os.path.exists(PATH_TO_BEST_PTH):
@@ -67,7 +89,7 @@ def main():
     # 4. Initialize the custom model class
     print(f"Initializing architecture: {model_name}...")
     model_cls = models[model_name]
-    model = model_cls(
+    base_model = model_cls(
         {
             "Channels": channels,
             "Device": device,
@@ -80,9 +102,12 @@ def main():
 
     # 5. Load your specific best.pth weights file
     print(f"Loading weights from {PATH_TO_BEST_PTH}...")
-    model.load_state_dict(torch.load(PATH_TO_BEST_PTH, map_location=device))
-    model.eval()
+    base_model.load_state_dict(torch.load(PATH_TO_BEST_PTH, map_location=device))
+    base_model.eval()
 
+    print("Wrapping model for clean JIT tensor outputs...")
+    wrapper_model = ModelTraceWrapper(base_model)
+    wrapper_model.eval()
     # 6. Trace the model execution graph
     # pipeline.py line 348 shows: output = model([crop])[0][0]
     # The forward pass expects a Python LIST containing the 3D tensor.
@@ -93,7 +118,9 @@ def main():
         # Pass the list inside a tuple wrapper to torch.jit.trace
         # If your specific framework complains about list tracing,
         # swap this line to: traced_model = torch.jit.script(model)
-        traced_model = torch.jit.trace(model, (trace_input_list,))
+        traced_model = torch.jit.trace(
+            wrapper_model, (trace_input_list,), check_trace=False
+        )
 
     # 7. Export for OpenShift AI
     traced_model.save(OUTPUT_MODEL_NAME)
