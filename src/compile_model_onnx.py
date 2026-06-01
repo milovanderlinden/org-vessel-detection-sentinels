@@ -5,6 +5,7 @@ import os
 import json
 import torch
 import torchvision  # Crucial! Tells ONNX how to translate the torchvision::nms operation
+from pathlib import Path
 
 # ==============================================================================
 # GEOSPATIAL MOCKING HEADER
@@ -29,6 +30,9 @@ model_path = "src/model_artifacts/frcnn_cmp2/3dff445"
 PATH_TO_BEST_PTH = f"{model_path}/best.pth"
 PATH_TO_CFG = f"{model_path}/cfg.json"
 OUTPUT_MODEL_NAME = "model.onnx"  # Triton prefers exactly 'model.onnx'
+OUTPUT_MODEL_PATH = Path.cwd() / "1/" / OUTPUT_MODEL_NAME
+
+print(f"Saving to {OUTPUT_MODEL_PATH}")
 
 device = torch.device("cpu")
 
@@ -105,7 +109,7 @@ def main():
     torch.onnx.export(
         wrapper_model,  # Wrapped Model
         dummy_input,  # 4D Dummy input tensor
-        OUTPUT_MODEL_NAME,  # Output filename
+        OUTPUT_MODEL_PATH,  # Output filename
         export_params=True,  # Store trained weights inside the file
         opset_version=16,  # Opset 16+ safely translates torchvision::nms into ONNX operators
         input_names=["input_image"],  # Name of the input layer for serving
@@ -116,7 +120,7 @@ def main():
             "scores": {0: "num_detections"},
         },
     )
-    print(f"🎉 Success! Saved RHOAI-ready ONNX model to: {OUTPUT_MODEL_NAME}")
+    print(f"🎉 Success! Saved RHOAI-ready ONNX model to: {OUTPUT_MODEL_PATH}")
 
 
 if __name__ == "__main__":
