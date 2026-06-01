@@ -1,7 +1,10 @@
 import torch
+import torchvision
+from pathlib import Path
 
 # 1. Load the compiled TorchScript model
-MODEL_PATH = "../detect-vesels.pt"
+root_dir = Path.cwd()
+MODEL_PATH = root_dir / "detect-vesels.pt"
 print(f"Loading {MODEL_PATH}...")
 model = torch.jit.load(MODEL_PATH)
 model.eval()
@@ -17,7 +20,7 @@ with torch.no_grad():
 
 # 4. Verify outputs
 print("\n--- Inference Success! ---")
-print(f"Boxes Tensor Shape:  {boxes.shape}  (Expected: [N, 4])")
-print(f"Scores Tensor Shape: {scores.shape}  (Expected: [N])")
+print(f"Boxes Tensor Shape:  {boxes.shape}")
+print(f"Scores Tensor Shape: {scores.shape}")
 print(f"Top 5 Box Coordinates:\n{boxes[:5]}")
 print(f"Top 5 Scores:\n{scores[:5]}")
