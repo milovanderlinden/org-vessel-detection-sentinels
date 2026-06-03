@@ -8,3 +8,11 @@
 **/*.ipynb
 *.pt
 *.onnx
+
+*.egg-info/
+.eggs/
+dist/
+__pycache__/
+.pytest_cache/
+.venv/
+build/
